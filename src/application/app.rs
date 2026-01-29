@@ -43,7 +43,7 @@ impl App{
         }
 
     }
-    pub fn run(self: &mut Self){
+    pub fn run(self: &mut Self) -> ! {
         let mut is_wudu_button_pressed: bool = false;
         let mut is_power_button_pressed: bool = false;
         let mut timer_has_started: bool = false;
