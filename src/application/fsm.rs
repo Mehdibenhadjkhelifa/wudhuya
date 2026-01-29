@@ -1,5 +1,5 @@
 use defmt::info;
-use esp_hal::{delay::Delay, time::Duration};
+use esp_hal::{delay::Delay, rtc_cntl::{Rtc, sleep::GpioWakeupSource}, time::Duration};
 
 use crate::{
     application::app::{STATE, TIMER, WUDU_STATE},
@@ -20,6 +20,8 @@ pub enum WuduState {
 }
 pub fn global_fsm(
     gpio: &mut Gpio,
+    rtc: &mut Rtc,
+    wake_source: &GpioWakeupSource,
     current_state: &FsmState,
     wudu_state: &WuduState,
     is_power_button_pressed: &mut bool,
@@ -43,6 +45,9 @@ pub fn global_fsm(
                 gpio.buzzer.set_low();
             } else if gpio.power_button.is_low() {
                 *is_power_button_pressed = false;
+                //info!("Entering light sleep");
+                rtc.sleep_light(&[wake_source]);
+                //info!("Woke up from light sleep");            
             }
         }
         FsmState::PowerOn => {
