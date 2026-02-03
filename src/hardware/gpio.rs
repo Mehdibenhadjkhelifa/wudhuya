@@ -1,10 +1,10 @@
 use esp_hal::{
     gpio::{Input, InputConfig, Level, Output, OutputConfig},
-    peripherals::Peripherals,
+    peripherals::{Peripherals, GPIO32},
 };
 
 pub struct Gpio<'a> {
-    pub power_button: Input<'a>,
+    pub power_button_pin: GPIO32<'static>,
     pub wudu_button: Input<'a>,
     pub power_off_led: Output<'a>,
     pub power_on_led: Output<'a>,
@@ -15,7 +15,7 @@ pub struct Gpio<'a> {
 impl Gpio<'_> {
     pub fn new(peripherals: Peripherals) -> Self {
         Gpio {
-            power_button: Input::new(peripherals.GPIO32, InputConfig::default()),
+            power_button_pin: peripherals.GPIO32, 
             wudu_button: Input::new(peripherals.GPIO33, InputConfig::default()),
             power_off_led: Output::new(peripherals.GPIO25, Level::High, OutputConfig::default()),
             power_on_led: Output::new(peripherals.GPIO26, Level::Low, OutputConfig::default()),

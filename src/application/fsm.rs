@@ -1,5 +1,5 @@
 use defmt::info;
-use esp_hal::{delay::Delay, rtc_cntl::{Rtc, sleep::GpioWakeupSource}, time::Duration};
+use esp_hal::{delay::Delay, gpio::{Input, InputConfig},rtc_cntl::{sleep::{Ext0WakeupSource, WakeupLevel}, Rtc}, time::Duration};
 
 use crate::{
     application::app::{STATE, TIMER, WUDU_STATE},
@@ -21,7 +21,6 @@ pub enum WuduState {
 pub fn global_fsm(
     gpio: &mut Gpio,
     rtc: &mut Rtc,
-    wake_source: &GpioWakeupSource,
     current_state: &FsmState,
     wudu_state: &WuduState,
     is_power_button_pressed: &mut bool,
@@ -34,24 +33,14 @@ pub fn global_fsm(
             if gpio.power_off_led.is_set_low() {
                 gpio.power_off_led.set_high();
             }
-            if gpio.power_button.is_high() && !*is_power_button_pressed {
-                *is_power_button_pressed = true;
-                gpio.power_off_led.set_low();
-                critical_section::with(|cs| {
-                    STATE.borrow(cs).replace(Some(FsmState::PowerOn));
-                });
-                gpio.buzzer.set_high();
-                del.delay_millis(200);
-                gpio.buzzer.set_low();
-            } else if gpio.power_button.is_low() {
-                *is_power_button_pressed = false;
-                //info!("Entering light sleep");
-                rtc.sleep_light(&[wake_source]);
-                //info!("Woke up from light sleep");            
-            }
+            let wake_source = Ext0WakeupSource::new(gpio.power_button_pin.reborrow(),WakeupLevel::High);
+            info!("Entering deep sleep");
+            del.delay_millis(5000);
+            rtc.sleep_deep(&[&wake_source]);
         }
         FsmState::PowerOn => {
-            if gpio.power_button.is_high() && !*is_power_button_pressed {
+        let power_button = Input::new(gpio.power_button_pin.reborrow(),InputConfig::default());
+            if power_button.is_high() && !*is_power_button_pressed {
                 *is_power_button_pressed = true;
                 critical_section::with(|cs| {
                     STATE.borrow(cs).replace(Some(FsmState::PowerOff));
@@ -59,7 +48,11 @@ pub fn global_fsm(
                 if gpio.power_on_led.is_set_high() {
                     gpio.power_on_led.set_low();
                 }
-            } else if gpio.power_button.is_low() {
+                gpio.buzzer.set_high();
+                del.delay_millis(200);
+                gpio.buzzer.set_low();
+            } 
+            else if power_button.is_low() {
                 *is_power_button_pressed = false;
                 if gpio.power_on_led.is_set_low() {
                     gpio.power_on_led.set_high();
@@ -74,6 +67,7 @@ pub fn global_fsm(
                     *is_wudu_button_pressed = false;
                 }
             }
+            drop(power_button);
         }
         FsmState::WuduSequence => {
             if gpio.wudu_button.is_high() && !*is_wudu_button_pressed {
