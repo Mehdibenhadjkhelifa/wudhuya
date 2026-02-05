@@ -1,5 +1,13 @@
 use defmt::info;
-use esp_hal::{delay::Delay, gpio::{Input, InputConfig},rtc_cntl::{sleep::{Ext0WakeupSource, WakeupLevel}, Rtc}, time::{Duration, Instant}};
+use esp_hal::{
+    delay::Delay,
+    gpio::{Input, InputConfig},
+    rtc_cntl::{
+        Rtc,
+        sleep::{Ext0WakeupSource, WakeupLevel},
+    },
+    time::{Duration, Instant},
+};
 
 use crate::{
     application::app::{STATE, TIMER, WUDU_STATE},
@@ -29,32 +37,33 @@ pub fn global_fsm(
     timer_has_started: &mut bool,
     del: &Delay,
 ) {
-    let mut power_button = Input::new(gpio.power_button_pin.reborrow(),InputConfig::default());
+    let mut power_button = Input::new(gpio.power_button_pin.reborrow(), InputConfig::default());
     match current_state {
         FsmState::PowerOff => {
             if gpio.power_off_led.is_set_low() {
                 gpio.power_off_led.set_high();
             }
             let start = Instant::now();
-            while power_button.is_high(){
+            while power_button.is_high() {
                 power_button.wait_for_low();
                 let end = Instant::now();
-                if end - start > Duration::from_micros(3 * 1000000){
+                if end - start > Duration::from_micros(3 * 1000000) {
                     break;
                 }
             }
             let end = Instant::now();
-            if end - start < Duration::from_micros(3 * 1000000){
+            if end - start < Duration::from_micros(3 * 1000000) {
                 *is_power_button_pressed = false;
                 critical_section::with(|cs| {
                     STATE.borrow(cs).replace(Some(FsmState::PowerOn));
                 });
                 del.delay_millis(200);
                 gpio.power_off_led.set_low();
-            }else {
-                info!("Held button for {}",end - start);
+            } else {
+                info!("Held button for {}", end - start);
                 drop(power_button);
-                let wake_source = Ext0WakeupSource::new(gpio.power_button_pin.reborrow(),WakeupLevel::High);
+                let wake_source =
+                    Ext0WakeupSource::new(gpio.power_button_pin.reborrow(), WakeupLevel::High);
                 info!("Entering deep sleep");
                 gpio.buzzer.set_high();
                 del.delay_millis(200);
@@ -84,8 +93,7 @@ pub fn global_fsm(
                 gpio.buzzer.set_high();
                 del.delay_millis(200);
                 gpio.buzzer.set_low();
-            } 
-            else if power_button.is_low() {
+            } else if power_button.is_low() {
                 *is_power_button_pressed = false;
                 if gpio.power_on_led.is_set_low() {
                     gpio.power_on_led.set_high();

@@ -33,8 +33,9 @@ impl App {
         critical_section::with(|cs| {
             TIMER.borrow(cs).replace(Some(periodic_timer));
         });
-        App { gpio: gpio,
-        rtc: rtc,
+        App {
+            gpio: gpio,
+            rtc: rtc,
         }
     }
     pub fn run(self: &mut Self) -> ! {
@@ -74,10 +75,14 @@ impl App {
     }
     fn init_peripherals(
         peripherals: Peripherals,
-    ) -> (Gpio<'static>, PeriodicTimer<'static, Blocking>, Rtc<'static>) {
+    ) -> (
+        Gpio<'static>,
+        PeriodicTimer<'static, Blocking>,
+        Rtc<'static>,
+    ) {
         let rtc = Rtc::new(peripherals.LPWR);
         let gpio = Gpio {
-            power_button_pin: peripherals.GPIO32, 
+            power_button_pin: peripherals.GPIO32,
             wudu_button: Input::new(peripherals.GPIO33, InputConfig::default()),
             power_off_led: Output::new(peripherals.GPIO25, Level::Low, OutputConfig::default()),
             power_on_led: Output::new(peripherals.GPIO26, Level::High, OutputConfig::default()),
