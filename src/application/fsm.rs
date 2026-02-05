@@ -1,5 +1,5 @@
 use defmt::info;
-use esp_hal::{delay::Delay, gpio::{Input, InputConfig},rtc_cntl::{sleep::{Ext0WakeupSource, WakeupLevel}, Rtc}, time::Duration};
+use esp_hal::{delay::Delay, gpio::{Input, InputConfig},rtc_cntl::{sleep::{Ext0WakeupSource, WakeupLevel}, Rtc}, time::{Duration, Instant}};
 
 use crate::{
     application::app::{STATE, TIMER, WUDU_STATE},
@@ -18,6 +18,7 @@ pub enum WuduState {
     Idle,
     Process,
 }
+#[allow(unused_must_use)]
 pub fn global_fsm(
     gpio: &mut Gpio,
     rtc: &mut Rtc,
@@ -28,18 +29,50 @@ pub fn global_fsm(
     timer_has_started: &mut bool,
     del: &Delay,
 ) {
+    let mut power_button = Input::new(gpio.power_button_pin.reborrow(),InputConfig::default());
     match current_state {
         FsmState::PowerOff => {
             if gpio.power_off_led.is_set_low() {
                 gpio.power_off_led.set_high();
             }
-            let wake_source = Ext0WakeupSource::new(gpio.power_button_pin.reborrow(),WakeupLevel::High);
-            info!("Entering deep sleep");
-            del.delay_millis(5000);
-            rtc.sleep_deep(&[&wake_source]);
+            let start = Instant::now();
+            while power_button.is_high(){
+                power_button.wait_for_low();
+                let end = Instant::now();
+                if end - start > Duration::from_micros(3 * 1000000){
+                    break;
+                }
+            }
+            let end = Instant::now();
+            if end - start < Duration::from_micros(3 * 1000000){
+                *is_power_button_pressed = false;
+                critical_section::with(|cs| {
+                    STATE.borrow(cs).replace(Some(FsmState::PowerOn));
+                });
+                del.delay_millis(200);
+                gpio.power_off_led.set_low();
+            }else {
+                info!("Held button for {}",end - start);
+                drop(power_button);
+                let wake_source = Ext0WakeupSource::new(gpio.power_button_pin.reborrow(),WakeupLevel::High);
+                info!("Entering deep sleep");
+                gpio.buzzer.set_high();
+                del.delay_millis(200);
+                gpio.buzzer.set_low();
+                del.delay_millis(1000);
+                gpio.power_off_led.toggle();
+                del.delay_millis(1000);
+                gpio.power_off_led.toggle();
+                del.delay_millis(1000);
+                gpio.power_off_led.toggle();
+                del.delay_millis(1000);
+                gpio.power_off_led.toggle();
+                del.delay_millis(1000);
+                gpio.power_off_led.toggle();
+                rtc.sleep_deep(&[&wake_source]);
+            }
         }
         FsmState::PowerOn => {
-        let power_button = Input::new(gpio.power_button_pin.reborrow(),InputConfig::default());
             if power_button.is_high() && !*is_power_button_pressed {
                 *is_power_button_pressed = true;
                 critical_section::with(|cs| {
@@ -67,7 +100,6 @@ pub fn global_fsm(
                     *is_wudu_button_pressed = false;
                 }
             }
-            drop(power_button);
         }
         FsmState::WuduSequence => {
             if gpio.wudu_button.is_high() && !*is_wudu_button_pressed {
